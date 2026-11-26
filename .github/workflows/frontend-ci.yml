@@ -19,7 +19,7 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -52,7 +52,7 @@ jobs:
         working-directory: frontend-new
 
   accessibility:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -68,8 +68,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-browsers-${{ runner.os }}-v1
-          restore-keys: playwright-browsers-${{ runner.os }}-
+          # Keyed on the lockfile, because the lockfile is what decides which Playwright is
+          # installed and therefore which browsers belong in this cache. A fixed key went
+          # stale instead: GitHub evicts a cache unused for seven days, and the download that
+          # replaced it was the first thing to notice the runner had moved to an Ubuntu the
+          # pinned Playwright does not support. No restore-keys - a near miss here would
+          # restore browsers for a different Playwright.
+          key: playwright-browsers-${{ runner.os }}-${{ hashFiles('frontend-new/yarn.lock') }}
 
       - name: Install dependencies
         run: yarn install
@@ -82,7 +87,7 @@ jobs:
         working-directory: frontend-new
 
   build-and-upload:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: ${{ inputs.upload-artifacts }}
     needs: [ test, accessibility ]
     steps:
