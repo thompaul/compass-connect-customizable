@@ -26,7 +26,7 @@ import { StatusCodes } from "http-status-codes";
 import { lazyWithPreload } from "src/utils/preloadableComponent/PreloadableComponent";
 import { TokenValidationFailureCause } from "src/auth/services/Authentication.service";
 import { AuthBroadcastChannel, AuthChannelMessage } from "src/auth/services/authBroadcastChannel/authBroadcastChannel";
-import { getKnowledgeHubEnabled, getRegistrationDisabled } from "src/envService";
+import { getRegistrationDisabled } from "src/envService";
 import { hasFaqDocument } from "src/faq/faqDocumentLoader";
 import { useTranslation } from "react-i18next";
 import Home from "src/home/Home";
@@ -292,7 +292,6 @@ const App = () => {
   // Check if registration is disabled
   const isRegistrationDisabled = getRegistrationDisabled().toLowerCase() === "true";
 
-  const isKnowledgeHubEnabled = getKnowledgeHubEnabled();
   const hasFaq = hasFaqDocument();
 
   const router = useMemo(
@@ -505,7 +504,7 @@ const App = () => {
           ],
         },
       ]),
-    [isRegistrationDisabled, isKnowledgeHubEnabled, hasFaq]
+    [isRegistrationDisabled, hasFaq]
   );
 
   if (loading) return <Backdrop isShown={loading} transparent={true} />;

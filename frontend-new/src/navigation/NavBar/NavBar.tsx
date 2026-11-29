@@ -406,7 +406,6 @@ const NavBar: React.FC<NavBarProps> = ({ headerColor = "primary" }) => {
     // so declaring them costs nothing. Leaving them out is how a menu ends up offering an entry
     // for something the deployment turned off.
     hasFaq,
-    isKnowledgeHubEnabled,
   ]);
 
   const getNavLinkSx = (isActive: boolean, disabled = false) => ({
