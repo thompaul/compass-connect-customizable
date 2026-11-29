@@ -91,15 +91,41 @@ def scrub_mongodb_credentials(message: str, uri: str = "") -> str:
     return re.sub(r"://([^:/@\s]+):[^@/\s]+@", r"://\1:***@", message)
 
 
+def _resolve_srv_now(mongodb_uri: str) -> None:
+    """
+    Look the SRV record up here, rather than waiting for something to need it.
+
+    The driver used to resolve it while parsing the URI, so an unresolvable host failed in
+    the constructor and ``open_mongo_client`` could say which connection string was wrong.
+    It no longer does: pymongo moved SRV resolution out of construction, so building a
+    client against a host that does not exist now succeeds, and the failure surfaces later
+    as whatever the first operation happens to raise. That is the bare, unattributable
+    error this function exists to prevent, and worse: if it arrives as a ``ConnectionFailure``
+    it is read as a temporary blip and retried for the whole startup budget, because a
+    connection string that cannot work is indistinguishable from a cluster that is slow.
+
+    Resolving it here restores the guarantee, whichever way the driver decides to behave.
+    A URI without the ``+srv`` scheme has nothing to look up and is left alone.
+    """
+    if not mongodb_uri.startswith("mongodb+srv://"):
+        return
+    try:
+        from pymongo.uri_parser import parse_uri
+    except ImportError:  # pragma: no cover - the module moved under pymongo.synchronous
+        from pymongo.synchronous.uri_parser import parse_uri  # type: ignore[no-redef]
+    parse_uri(mongodb_uri, connect_timeout=SERVER_SELECTION_TIMEOUT_MS / 1000)
+
+
 def open_mongo_client(mongodb_uri: str, **options) -> AsyncIOMotorClient:
     """
     Build a client, turning a connection string the driver will not take into a sentence.
 
-    A ``mongodb+srv://`` host that does not resolve fails here, in the constructor, before
-    there is anything to ping: the driver looks the SRV record up while parsing the URI.
-    That surfaced as a bare ``ConfigurationError`` traceback out of a dependency function,
-    with nothing to say which of six connection strings produced it - and for a malformed
-    URI the driver quotes the string back, password included.
+    A ``mongodb+srv://`` host that does not resolve fails here, before there is anything to
+    ping, because this looks the SRV record up rather than leaving it to whatever needs it
+    first - see ``_resolve_srv_now``, and note that the driver used to do it itself. Such a
+    failure surfaced as a bare ``ConfigurationError`` traceback out of a dependency
+    function, with nothing to say which of six connection strings produced it - and for a
+    malformed URI the driver quotes the string back, password included.
 
     :raises RuntimeError: naming the redacted connection string and the driver's reason
     """
@@ -113,7 +139,9 @@ def open_mongo_client(mongodb_uri: str, **options) -> AsyncIOMotorClient:
         # would be right for reaching a server in the first place.
     }
     try:
-        return AsyncIOMotorClient(mongodb_uri, **{**defaults, **options})
+        client = AsyncIOMotorClient(mongodb_uri, **{**defaults, **options})
+        _resolve_srv_now(mongodb_uri)
+        return client
     except Exception as e:  # noqa: BLE001 - re-raised, with something to act on
         raise RuntimeError(
             f"The connection string {redact_mongodb_uri(mongodb_uri)} cannot be used: "
