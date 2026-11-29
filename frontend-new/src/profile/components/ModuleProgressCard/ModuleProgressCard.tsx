@@ -1,7 +1,7 @@
 import React from "react";
 import { Box, Card, CardContent, Typography, LinearProgress, Skeleton, useTheme } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import type { ProfileStrengthBreakdown } from "src/profile/utils/calculateProfileStrength";
+import type { ProfileStrengthBreakdown, ProfileStrengthComponentKey } from "src/profile/utils/calculateProfileStrength";
 import type { TranslationKey } from "src/react-i18next";
 
 const uniqueId = "module-progress-card-b7e3f4a5-8c9d-1e2f-3a4b-5c6d7e8f9a1b";
@@ -17,7 +17,7 @@ export interface ModuleProgressCardProps {
   isLoading?: boolean;
 }
 
-const COMPONENT_ROWS: { key: keyof Omit<ProfileStrengthBreakdown, "overall">; labelKey: TranslationKey }[] = [
+const COMPONENT_ROWS: { key: ProfileStrengthComponentKey; labelKey: TranslationKey }[] = [
   { key: "experienceCollection", labelKey: "home.profile.profileStrengthExperienceCollection" },
   { key: "skillsDiscovery", labelKey: "home.profile.profileStrengthSkillsDiscovery" },
   { key: "preferences", labelKey: "home.profile.profileStrengthPreferences" },
@@ -29,6 +29,9 @@ export const ModuleProgressCard: React.FC<ModuleProgressCardProps> = ({ profileS
   const theme = useTheme();
   const { t } = useTranslation();
   const safeOverallProgress = Math.max(0, Math.min(100, Math.round(profileStrength.overall)));
+  const enabledRows = COMPONENT_ROWS.filter((row) => profileStrength[row.key]);
+  // The overall score is scaled to the enabled components, so each one's weight is shown as its share of their total.
+  const enabledMax = enabledRows.reduce((sum, row) => sum + profileStrength[row.key]!.max, 0);
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: theme.fixedSpacing(theme.tabiyaSpacing.sm) }}>
@@ -88,10 +91,11 @@ export const ModuleProgressCard: React.FC<ModuleProgressCardProps> = ({ profileS
 
               {/* Breakdowns */}
               <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                {COMPONENT_ROWS.map((row, index) => {
-                  const { points, max } = profileStrength[row.key];
+                {enabledRows.map((row, index) => {
+                  const { points, max } = profileStrength[row.key]!;
                   const label = t(row.labelKey);
                   const safeComponentProgress = Math.max(0, Math.min(100, (points / max) * 100));
+                  const weight = enabledMax > 0 ? Math.round((max / enabledMax) * 100) : 0;
                   return (
                     <Box
                       key={row.key}
@@ -117,7 +121,7 @@ export const ModuleProgressCard: React.FC<ModuleProgressCardProps> = ({ profileS
                         }}
                       />
                       <Typography variant="body2" color="text.secondary" fontWeight="bold" sx={{ textAlign: "right" }}>
-                        {max}%
+                        {weight}%
                       </Typography>
                     </Box>
                   );

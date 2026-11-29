@@ -4,7 +4,7 @@ import importlib.util
 import sys
 import re
 from pathlib import Path
-from typing import Dict, Any, NamedTuple, Optional, Iterable, Tuple
+from typing import Dict, Any, NamedTuple, Optional, Iterable, Tuple, Callable
 
 
 def _load_branding_assets():
@@ -51,80 +51,73 @@ class Derived(NamedTuple):
     compute: Any
 
 
-def _locales(config: Dict[str, Any]) -> list:
-    """The deployment's declared locales, validated as a set before anything is derived."""
-    i18n = config.get("i18n") or {}
-    if "ui" in i18n or "conversation" in i18n:
-        print("Error: the i18n namespace now declares locales once, as "
-              "{'defaultLocale': ..., 'locales': [{'locale': ..., 'dateFormat': ...}]}.")
-        print("       It used to be split into 'ui' and 'conversation', which could disagree "
-              "- a locale offered in the menu that the agent could not converse in.")
-        sys.exit(1)
+def _ui_locales(config):
+    """
+    The locales the interface offers, checked against the ones the agent can actually speak.
 
-    locales = i18n.get("locales") or []
-    if not locales:
+    Phase 1 unified these into a single declaration, because they were configured twice and
+    nothing compared them: a locale could be offered in the menu and missing from the agent,
+    which is what happened. Upstream declares them separately again - `i18n.ui` for the
+    interface, `i18n.conversation` for the agent - which is the shape the rest of the product
+    and its documentation now assume. The split is kept; the invariant is not given up. It
+    moves here, from the schema into a check, so the two can still be read apart but cannot
+    silently disagree.
+    """
+    i18n = config.get("i18n") or {}
+    ui = i18n.get("ui") or {}
+    conversation = i18n.get("conversation") or {}
+
+    supported = ui.get("supportedLocales") or []
+    if not supported:
         return []
 
-    names = []
-    for entry in locales:
-        if not isinstance(entry, dict) or not entry.get("locale"):
-            print(f"Error: every entry in i18n.locales needs a 'locale'; got {entry!r}")
-            sys.exit(1)
-        names.append(entry["locale"])
-
-    duplicates = {name for name in names if names.count(name) > 1}
+    duplicates = {name for name in supported if supported.count(name) > 1}
     if duplicates:
-        print(f"Error: i18n.locales lists {', '.join(sorted(duplicates))} more than once.")
+        print(f"Error: i18n.ui.supportedLocales lists {', '.join(sorted(duplicates))} more than once.")
         sys.exit(1)
 
-    default = i18n.get("defaultLocale")
-    if default and default not in names:
-        print(f"Error: i18n.defaultLocale is '{default}', which is not in i18n.locales "
-              f"({', '.join(names)}). A default nobody can select is not a default.")
+    default = ui.get("defaultLocale")
+    if default and default not in supported:
+        print(f"Error: i18n.ui.defaultLocale is '{default}', which is not in "
+              f"i18n.ui.supportedLocales ({', '.join(supported)}). "
+              "A default nobody can select is not a default.")
         sys.exit(1)
 
-    return locales
+    available = [entry.get("locale") for entry in (conversation.get("available_locales") or [])
+                 if isinstance(entry, dict)]
+    if available:
+        unspeakable = [name for name in supported if name not in available]
+        if unspeakable:
+            # A warning, not a refusal, and the distinction is a question nobody has settled.
+            # Phase 1 treated this as the bug it had actually seen: a language offered in the
+            # menu that the agent could not hold a conversation in. Reading the interface in
+            # one language while conversing in another may instead be deliberate. Until the
+            # product says which it is, this says so loudly and continues, because refusing
+            # would reject the shipped defaults, which declare four interface languages and
+            # one conversation language.
+            print(f"Warning: i18n.ui.supportedLocales offers {', '.join(unspeakable)}, which "
+                  "i18n.conversation.available_locales does not list. If that is not "
+                  "deliberate, the menu offers a language the agent cannot converse in.")
+
+        conversation_default = conversation.get("default_locale")
+        if conversation_default and conversation_default not in available:
+            print(f"Error: i18n.conversation.default_locale is '{conversation_default}', which "
+                  "is not in i18n.conversation.available_locales.")
+            sys.exit(1)
+
+    return supported
 
 
-def derive_default_locale(config: Dict[str, Any]) -> Optional[str]:
-    _locales(config)  # validated here too, so the error arrives however this is reached
-    return (config.get("i18n") or {}).get("defaultLocale")
-
-
-def derive_supported_locales(config: Dict[str, Any]) -> Optional[list]:
-    locales = _locales(config)
-    return [entry["locale"] for entry in locales] if locales else None
-
-
-def derive_language_config(config: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """
-    The backend's shape, built from the same declaration the menu is built from.
-
-    Its date formats are the only thing here the browser tiers do not need, which is why
-    this was a second setting rather than a second reading of the first one.
-    """
-    locales = _locales(config)
-    if not locales:
-        return None
-    default = (config.get("i18n") or {}).get("defaultLocale")
-    if not default:
-        print("Error: i18n.defaultLocale is required when i18n.locales is set; the backend "
-              "refuses to start without a default locale.")
-        sys.exit(1)
-    return {
-        "default_locale": default,
-        "available_locales": [
-            {"locale": entry["locale"], "date_format": entry.get("dateFormat", "YYYY/MM/DD")}
-            for entry in locales
-        ],
-    }
+def derive_supported_locales(config):
+    """The locales the interface offers, validated. Kept as a name because callers use it."""
+    return _ui_locales(config) or None
 
 
 BACKEND_ENV_MAP: Dict[str, str] = {
     'GLOBAL_PRODUCT_NAME': 'branding.appName',
 
-    # i18n - derived, so the menu and the agent cannot be told different things
-    "BACKEND_LANGUAGE_CONFIG": Derived("i18n", derive_language_config),
+    # i18n
+    "BACKEND_LANGUAGE_CONFIG": "i18n.conversation",
 
 
     # Invitation Codes
@@ -135,6 +128,10 @@ BACKEND_ENV_MAP: Dict[str, str] = {
 
     # Sector knowledge hub
     "GLOBAL_ENABLE_KNOWLEDGE_HUB": "knowledgeHub.enabled",
+
+    # Voice input and read aloud
+    "BACKEND_SPEECH_TO_TEXT_CONFIG": "speech.speechToText",
+    "BACKEND_TEXT_TO_SPEECH_CONFIG": "speech.textToSpeech",
 
     # Add more backend env vars here
 }
@@ -175,9 +172,13 @@ FRONTEND_ENV_MAP: Dict[str, str] = {
     "GLOBAL_ENABLE_KNOWLEDGE_HUB": "knowledgeHub.enabled",
     "FRONTEND_KNOWLEDGE_HUB_SECTORS": "knowledgeHub.sectors",
 
-    # i18n - derived from the same declaration the backend's config is built from
-    "FRONTEND_DEFAULT_LOCALE": Derived("i18n", derive_default_locale),
-    "FRONTEND_SUPPORTED_LOCALES": Derived("i18n", derive_supported_locales),
+    # Modules ("FRONTEND_DISABLED_MODULES" is derived, see disabled_modules)
+    "FRONTEND_HIDE_PROGRAM_SKILLS": "modules.hideProgramSkills",
+
+    # i18n
+    "FRONTEND_DEFAULT_LOCALE": "i18n.ui.defaultLocale",
+    "FRONTEND_SUPPORTED_LOCALES": "i18n.ui.supportedLocales",
+    "FRONTEND_LOCALE_TEXT_OVERRIDES": "i18n.ui.localeTextOverrides",
 
     # Sensitive data Fields
     "FRONTEND_SENSITIVE_DATA_FIELDS": "sensitiveData.fields",
@@ -185,6 +186,67 @@ FRONTEND_ENV_MAP: Dict[str, str] = {
     # Analytics
     "FRONTEND_GTM_CONTAINER_ID": "analytics.gtmContainerId",
     "FRONTEND_GTM_ENABLED": "analytics.enabled",
+}
+
+
+
+def _enabled_locales(feature: Dict[str, Any]) -> list[str]:
+    """The locales of an enabled feature: a list of locales (speech-to-text), or the enabled keys of an object of
+    settings per locale (text-to-speech)."""
+    if not feature.get('enabled'):
+        return []
+    locales = feature.get('locales') or []
+    if isinstance(locales, dict):
+        return sorted(locale for locale, settings in locales.items() if isinstance(settings, dict) and settings.get('enabled'))
+    return sorted(locale for locale in locales if isinstance(locale, str))
+
+
+def frontend_speech_config(config: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The part of the `speech` section the frontend needs: the switches, the enabled locales and the limits it applies.
+    The rest (voices, prompts, regions, models) stays in the backend."""
+    speech = config.get('speech')
+    if not isinstance(speech, dict):
+        return None
+    speech_to_text = speech.get('speechToText') or {}
+    text_to_speech = speech.get('textToSpeech') or {}
+    return {
+        'speechToText': {
+            'enabled': bool(speech_to_text.get('enabled')),
+            'locales': _enabled_locales(speech_to_text),
+            **({'maxRecordingSeconds': speech_to_text['maxRecordingSeconds']}
+               if 'maxRecordingSeconds' in speech_to_text else {}),
+        },
+        'textToSpeech': {
+            'enabled': bool(text_to_speech.get('enabled')),
+            'locales': _enabled_locales(text_to_speech),
+            **({'maxTextBytes': text_to_speech['maxTextBytes']} if 'maxTextBytes' in text_to_speech else {}),
+        },
+    }
+
+
+# Frontend env.js keys computed from the config rather than copied from one path: (namespace, function of the config).
+# A function returning None leaves the key as it is.
+def disabled_modules(config: Dict[str, Any]) -> list:
+    """
+    The modules this deployment does not offer.
+
+    `modules.disabled` says which ones the interface hides. The knowledge hub also has its own
+    switch, which says something else: whether the deployment provisions and serves the hub's
+    content at all. A deployment that serves no hub content must not offer the module either -
+    a card leading to a page with nothing behind it reads as a broken product. The two are
+    reconciled once, here, rather than being read separately by the browser, so there is a
+    single answer to which modules a deployment offers.
+    """
+    disabled = list((config.get("modules") or {}).get("disabled") or [])
+    hub_enabled = (config.get("knowledgeHub") or {}).get("enabled")
+    if hub_enabled is False and "knowledge_hub" not in disabled:
+        disabled.append("knowledge_hub")
+    return disabled
+
+
+FRONTEND_DERIVED_ENV_MAP: Dict[str, Tuple[str, Callable[[Dict[str, Any]], Any]]] = {
+    "FRONTEND_SPEECH_CONFIG": ("speech", frontend_speech_config),
+    "FRONTEND_DISABLED_MODULES": ("modules", disabled_modules),
 }
 
 FRONTEND_JSON_FIELDS = {
@@ -197,7 +259,18 @@ FRONTEND_JSON_FIELDS = {
     'FRONTEND_PARTNER_LOGOS',
     'FRONTEND_KNOWLEDGE_HUB_SECTORS',
     'FRONTEND_CONTENT_DOCUMENTS',
+    'FRONTEND_DISABLED_MODULES',
+    'FRONTEND_LOCALE_TEXT_OVERRIDES',
+    'FRONTEND_SPEECH_CONFIG',
     # Add more JSON.stringify fields here
+}
+
+# JSON fields whose value in the config is complete: it replaces the one in env.js instead of being merged into it.
+# The text overrides are the whole list of a deployment's texts, so removing one (or all, with {}) restores the
+# bundled wording. Fields missing from the config keep their value either way.
+FRONTEND_REPLACED_JSON_FIELDS = {
+    'FRONTEND_LOCALE_TEXT_OVERRIDES',
+    'FRONTEND_SPEECH_CONFIG',
 }
 
 
@@ -288,6 +361,12 @@ def build_env_updates(config: Dict[str, Any], mapping: Dict[str, str], namespace
     """
     selected = set(namespaces) if namespaces else None
 
+    # Validated here rather than at a call site, so the check runs wherever configuration is
+    # turned into environment variables. The locales are now declared in two parts again,
+    # `i18n.ui` and `i18n.conversation`; this is what stops the two disagreeing.
+    if (selected is None or 'i18n' in selected) and (config.get('i18n') or {}):
+        _ui_locales(config)
+
     updates: Dict[str, Any] = {}
     for env_key, source in mapping.items():
         if isinstance(source, Derived):
@@ -298,6 +377,22 @@ def build_env_updates(config: Dict[str, Any], mapping: Dict[str, str], namespace
             if selected is not None and source.split('.', 1)[0] not in selected:
                 continue
             value = get_by_dotted_path(config, source)
+        if value is None:
+            continue
+        updates[env_key] = value
+    return updates
+
+
+def build_derived_env_updates(config: Dict[str, Any], mapping: Dict[str, Tuple[str, Callable[[Dict[str, Any]], Any]]],
+                              namespaces: Optional[Iterable[str]] = None) -> Dict[str, Any]:
+    """Build the env var updates that are computed from the config, for the selected namespaces."""
+    selected = set(namespaces) if namespaces else None
+
+    updates: Dict[str, Any] = {}
+    for env_key, (namespace, derive) in mapping.items():
+        if selected is not None and namespace not in selected:
+            continue
+        value = derive(config)
         if value is None:
             continue
         updates[env_key] = value
@@ -346,9 +441,38 @@ def update_backend_env(config: Dict[str, Any], env_path: Path, namespaces: Optio
     env_path.write_text(''.join(lines))
 
 
+# btoa() only takes Latin-1 text and the frontend decodes the base64 as UTF-8 (see getEnv in envService.ts), so values
+# with other characters (e.g. "á") are wrapped to be encoded as UTF-8 first: btoa(unescape(encodeURIComponent(...))).
+# ASCII values keep the plain btoa(...) form.
+UTF8_WRAPPER_START = r'(?:unescape\(encodeURIComponent\(\s*)?'
+UTF8_WRAPPER_END = r'(?:\)\)\s*)?'
+# A double-quoted JS/JSON string, matched whole so that parentheses or commas in a text (e.g. "(paid)), study") are
+# not taken for the end of the btoa(...) expression.
+QUOTED_STRING = r'"(?:[^"\\]|\\.)*"'
+
+
+def frontend_json_pattern(key: str, capture: bool = False) -> str:
+    payload = rf'(?:{QUOTED_STRING}|[^"])*?'
+    if capture:
+        payload = f'({payload})'
+    return (rf'(?:"{re.escape(key)}"|{re.escape(key)}):\s*btoa\(\s*{UTF8_WRAPPER_START}'
+            rf'JSON\.stringify\({payload}\)\s*{UTF8_WRAPPER_END}\),')
+
+
+def frontend_scalar_pattern(key: str) -> str:
+    return (rf'(?:"{re.escape(key)}"|{re.escape(key)}):\s*btoa\(\s*{UTF8_WRAPPER_START}'
+            rf'{QUOTED_STRING}\s*{UTF8_WRAPPER_END}\),')
+
+
+def btoa_expression(js_expression: str) -> str:
+    if js_expression.isascii():
+        return f'btoa({js_expression})'
+    return f'btoa(unescape(encodeURIComponent({js_expression})))'
+
+
 def extract_existing_frontend_json_value(content: str, key: str) -> Dict[str, Any]:
     """Extract the existing JSON.stringify payload for a key in env.js"""
-    pattern = rf'(?:"{re.escape(key)}"|{re.escape(key)}):\s*btoa\(\s*JSON\.stringify\((.*?)\)\s*\),'
+    pattern = frontend_json_pattern(key, capture=True)
     match = re.search(pattern, content, re.DOTALL)
     if not match:
         return {}
@@ -370,13 +494,14 @@ def format_frontend_replacement(key: str, raw_value: Any, existing_content: str)
     if key in FRONTEND_JSON_FIELDS:
         # Merge dicts if possible so config can override but keep existing keys
         existing = extract_existing_frontend_json_value(existing_content, key)
-        if isinstance(raw_value, dict) and isinstance(existing, dict):
+        if key not in FRONTEND_REPLACED_JSON_FIELDS and isinstance(raw_value, dict) and isinstance(existing, dict):
             merged = {**existing, **raw_value}
         else:
             merged = raw_value
 
         formatted_json = json.dumps(merged, indent=2, ensure_ascii=False).replace('\n', '\n    ')
-        return f'{key}: btoa(\n    JSON.stringify({formatted_json})\n  ),', re.DOTALL
+        stringified = f'\n    JSON.stringify({formatted_json})\n  '
+        return f'{key}: {btoa_expression(stringified)},', re.DOTALL
 
     if isinstance(raw_value, bool):
         rendered = 'true' if raw_value else 'false'
@@ -386,7 +511,8 @@ def format_frontend_replacement(key: str, raw_value: Any, existing_content: str)
         rendered = str(raw_value)
 
     rendered = rendered.replace('\\', '\\\\').replace('"', '\\"')
-    return f'{key}: btoa("{rendered}"),', 0
+    quoted = '"' + rendered + '"'
+    return f'{key}: {btoa_expression(quoted)},', 0
 
 
 def local_content_documents(env_js_path: Path, config: Dict[str, Any]) -> list:
@@ -409,13 +535,16 @@ def update_frontend_env(config: Dict[str, Any], env_js_path: Path, namespaces: O
 
     content = env_js_path.read_text()
 
-    updates = build_env_updates(config, FRONTEND_ENV_MAP, namespaces)
+    # a list, as both builders read the namespaces, and an iterator can only be read once
+    selected_namespaces = list(namespaces) if namespaces is not None else None
+    updates = {**build_env_updates(config, FRONTEND_ENV_MAP, selected_namespaces),
+               **build_derived_env_updates(config, FRONTEND_DERIVED_ENV_MAP, selected_namespaces)}
 
     # Not configured anywhere: worked out from the documents actually sitting in `public/`,
     # exactly as a deployment works it out from the documents it is about to upload. A
     # developer who drops their privacy policy in `public/content/` sees it, and a developer
     # who misnames it is told so here rather than three deployment steps later.
-    if namespaces is None or 'i18n' in namespaces or 'branding' in namespaces:
+    if selected_namespaces is None or 'i18n' in selected_namespaces or 'branding' in selected_namespaces:
         updates['FRONTEND_CONTENT_DOCUMENTS'] = local_content_documents(env_js_path, config)
 
     if not updates:
@@ -427,13 +556,11 @@ def update_frontend_env(config: Dict[str, Any], env_js_path: Path, namespaces: O
     for key, raw_value in updates.items():
         replacement, flags = format_frontend_replacement(key, raw_value, content)
 
-        if key in FRONTEND_JSON_FIELDS:
-            pattern = rf'(?:"{re.escape(key)}"|{re.escape(key)}):\s*btoa\(\s*JSON\.stringify\(.*?\)\s*\),'
-        else:
-            pattern = rf'(?:"{re.escape(key)}"|{re.escape(key)}):\s*btoa\([^)]+\),'
+        pattern = frontend_json_pattern(key) if key in FRONTEND_JSON_FIELDS else frontend_scalar_pattern(key)
 
         if re.search(pattern, content, flags):
-            content = re.sub(pattern, replacement, content, count=1, flags=flags)
+            # a function as replacement: re.sub would otherwise read the escapes of the serialized value (e.g. "\n")
+            content = re.sub(pattern, lambda _match: replacement, content, count=1, flags=flags)
         else:
             content = insert_before_closing_brace(content, f'  {replacement}\n')
 

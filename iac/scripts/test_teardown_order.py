@@ -17,7 +17,7 @@ _SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(_SCRIPTS, '..')))
 sys.path.insert(0, _SCRIPTS)
 
-from _types import IaCModules, DEPLOY_ORDER, DESTROY_ORDER
+from _iac_types import IaCModules, DEPLOY_ORDER, DESTROY_ORDER
 
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 

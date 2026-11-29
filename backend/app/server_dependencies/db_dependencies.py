@@ -9,6 +9,7 @@ from common_libs.database.utils import (database_startup_budget_seconds,
                                         require_healthy_database)
 from common_libs.environment_settings.mongo_db_settings import MongoDbSettings
 from app.app_config import get_application_config
+from app.integration.repository import create_integration_indexes
 from .database_collections import Collections
 
 
@@ -161,6 +162,25 @@ class CompassDBProvider:
             await application_db.get_collection(Collections.USER_PREFERENCES).create_index([
                 ("user_id", 1)
             ], unique=True)
+            # One user per chat bot user (channel, channel_user_id). Web app users have no channel_user_id, so only the
+            # set values are unique.
+            await application_db.get_collection(Collections.USER_PREFERENCES).create_index([
+                ("channel", 1),
+                ("channel_user_id", 1)
+            ], unique=True, partialFilterExpression={"channel_user_id": {"$type": "string"}})
+            # One BWS task waiting for an answer per session of a chat bot user
+            await application_db.get_collection(Collections.CHANNEL_PENDING_BWS_ANSWERS).create_index([
+                ("session_id", 1)
+            ], unique=True)
+            # The updates a chat bot received, to handle an update the channel sends again only once
+            await application_db.get_collection(Collections.CHANNEL_RECEIVED_UPDATES).create_index([
+                ("channel", 1),
+                ("update_id", 1)
+            ], unique=True)
+            # A channel sends an update again within minutes, so a day is enough
+            await application_db.get_collection(Collections.CHANNEL_RECEIVED_UPDATES).create_index([
+                ("received_at", 1)
+            ], expireAfterSeconds=24 * 60 * 60)
 
             # Create the user invitations indexes
             await application_db.get_collection(Collections.USER_INVITATIONS).create_index([
@@ -267,6 +287,9 @@ class CompassDBProvider:
             await application_db.get_collection(Collections.USER_INSTITUTION_ASSIGNMENT).create_index(
                 [("user_id", 1)], unique=True
             )
+
+            # Integration API indexes (the users created by other platforms)
+            await create_integration_indexes(application_db)
 
             logger.info("Finished creating indexes for the application database")
         except Exception as e:

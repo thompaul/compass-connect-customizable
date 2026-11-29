@@ -9,6 +9,7 @@ import SecondaryButton from "src/theme/SecondaryButton/SecondaryButton";
 import { routerPaths } from "src/app/routerPaths";
 import { getIllustrationUrls } from "src/envService";
 import { hasFaqDocument } from "src/faq/faqDocumentLoader";
+import { isModuleEnabled, PlatformModule } from "src/home/modulesService";
 
 const uniqueId = "9ad2f1c6-3e08-4b49-9f7d-4c8a1e3d5b27";
 
@@ -139,7 +140,7 @@ const AuthPageShell: React.FC<AuthPageShellProps> = ({
                 sx={{ maxHeight: { xs: 36, md: 44 }, width: "auto", maxWidth: "min(200px, 45vw)" }}
               />
               <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                {hasFaq && !isOnFaqPage && (
+                {hasFaq && !isOnFaqPage && isModuleEnabled(PlatformModule.FAQ) && (
                   <SecondaryButton
                     color="primary"
                     onClick={handleFaqClick}

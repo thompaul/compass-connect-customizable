@@ -10,8 +10,6 @@ from app.conversations.feedback.repository import UserFeedbackRepository
 from app.conversations.feedback.services.service import UserFeedbackService, IUserFeedbackService
 from app.invitations.repository import UserInvitationRepository
 from app.metrics.services.get_metrics_service import get_metrics_service
-from app.metrics.services.service import IMetricsService
-from app.metrics.types import UserAccountCreatedEvent
 from app.server_dependencies.db_dependencies import CompassDBProvider
 from app.users.auth import Authentication, UserInfo, SignInProvider
 from app.users.get_user_preferences_repository import get_user_preferences_repository
@@ -22,8 +20,9 @@ from app.users.sensitive_personal_data.routes import get_sensitive_personal_data
 from app.users.sensitive_personal_data.service import ISensitivePersonalDataService
 from app.users.sensitive_personal_data.types import SensitivePersonalDataRequirement
 from app.users.generate_session_id import generate_new_session_id
+from app.users.preferences_service import IUserPreferencesService, get_user_preferences_service
 from app.users.sessions import SessionsService
-from app.users.types import UserPreferencesUpdateRequest, UserPreferences, \
+from app.users.types import UserPreferencesUpdateRequest, \
     CreateUserPreferencesRequest, UserPreferencesRepositoryUpdateRequest, UsersPreferencesResponse
 
 from app.app_config import get_application_config
@@ -89,7 +88,7 @@ async def _create_user_preferences(
         repository: UserPreferenceRepository,
         preferences: CreateUserPreferencesRequest,
         authed_user: UserInfo,
-        metrics_service: IMetricsService = Depends(get_metrics_service)) -> UsersPreferencesResponse:
+        user_preferences_service: IUserPreferencesService) -> UsersPreferencesResponse:
     try:
         if preferences.user_id != authed_user.user_id:
             raise HTTPException(status_code=403, detail="forbidden")
@@ -126,25 +125,15 @@ async def _create_user_preferences(
             if not is_reduced:
                 raise HTTPException(status_code=400, detail=INVALID_INVITATION_CODE_MESSAGE)
 
-        # Generating a 64-bit integer session ID
-        session_id = generate_new_session_id()
-        sessions = [session_id]
-
         # Create the user preferences
         # Store invitation_code as provided (will be None if bypass was used without providing a code)
-        newly_created = await repository.insert_user_preference(preferences.user_id, UserPreferences(
+        newly_created = await user_preferences_service.create_new_user_preferences(
+            user_id=preferences.user_id,
             language=preferences.language,
             invitation_code=preferences.invitation_code,
             client_id=preferences.client_id,
             sensitive_personal_data_requirement=sensitive_personal_data_requirement,
-            sessions=sessions
-        ))
-
-        # Record user account creation metric
-        await metrics_service.record_event(UserAccountCreatedEvent(
-            user_id=preferences.user_id,
-            client_id=preferences.client_id,
-        ))
+        )
 
         return UsersPreferencesResponse(
             **newly_created.model_dump(),
@@ -336,10 +325,10 @@ def add_user_preference_routes(users_router: APIRouter, auth: Authentication):
                                   _get_user_invitations_repository),
                               user_preference_repository: UserPreferenceRepository = Depends(
                                   get_user_preferences_repository),
-                              metrics_service: IMetricsService = Depends(
-                                  get_metrics_service)) -> UsersPreferencesResponse:
+                              user_preferences_service: IUserPreferencesService = Depends(
+                                  get_user_preferences_service)) -> UsersPreferencesResponse:
         return await _create_user_preferences(user_invitation_repository, user_preference_repository, body, user_info,
-                                              metrics_service)
+                                              user_preferences_service)
 
     #########################
     # PATCH /users/preferences - Create a user preferences

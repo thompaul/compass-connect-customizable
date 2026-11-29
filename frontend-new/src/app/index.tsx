@@ -1,5 +1,5 @@
 import React, { startTransition, useEffect, useMemo, useState } from "react";
-import { createHashRouter, Outlet, RouterProvider, useRouteError } from "react-router-dom";
+import { createHashRouter, Outlet, RouteObject, RouterProvider, useRouteError } from "react-router-dom";
 import Layout from "src/app/Layout";
 import Login from "src/auth/pages/Login/Login";
 import AuthLayout from "src/auth/components/AuthLayout/AuthLayout";
@@ -7,6 +7,7 @@ import ErrorPage from "src/error/errorPage/ErrorPage";
 import Register from "src/auth/pages/Register/Register";
 import VerifyEmail from "src/auth/pages/VerifyEmail/VerifyEmail";
 import AuthHandler from "src/auth/pages/AuthHandler/AuthHandler";
+import Handoff from "src/handoff/Handoff";
 import Consent from "src/consent/components/consentPage/Consent";
 import Landing from "src/auth/pages/Landing/Landing";
 
@@ -29,6 +30,7 @@ import { getKnowledgeHubEnabled, getRegistrationDisabled } from "src/envService"
 import { hasFaqDocument } from "src/faq/faqDocumentLoader";
 import { useTranslation } from "react-i18next";
 import Home from "src/home/Home";
+import { isModuleEnabled, PlatformModule } from "src/home/modulesService";
 import { AppErrorFallback } from "src/error/errorPage/AppErrorFallback";
 import BugReportButton from "../feedback/bugReport/bugReportButton/BugReportButton";
 import LegalDocumentPage from "src/legal/pages/LegalDocumentPage";
@@ -82,6 +84,13 @@ const ProtectedRouteKeys = {
   CAREER_READINESS_MODULE: "CAREER_READINESS_MODULE",
   JOB_MATCHING: "JOB_MATCHING",
 };
+
+/**
+ * The routes of a module, or none when the module is disabled for this deployment,
+ * so a direct link to a disabled module renders NotFound.
+ */
+const moduleRoutes = (platformModule: PlatformModule, routes: RouteObject[]): RouteObject[] =>
+  isModuleEnabled(platformModule) ? routes : [];
 
 const NotFound: React.FC = () => {
   const { t } = useTranslation();
@@ -309,76 +318,77 @@ const App = () => {
                     </ProtectedRoute>
                   ),
                 },
-                {
-                  path: routerPaths.SKILLS_INTERESTS,
-                  handle: {
-                    title: "home.modules.skillsDiscovery",
-                    subtitle: "home.modules.skillsDiscoverySubtitle",
-                    headerColor: "secondary",
+                ...moduleRoutes(PlatformModule.SKILLS_DISCOVERY, [
+                  {
+                    path: routerPaths.SKILLS_INTERESTS,
+                    handle: {
+                      title: "home.modules.skillsDiscovery",
+                      subtitle: "home.modules.skillsDiscoverySubtitle",
+                      headerColor: "secondary",
+                    },
+                    element: (
+                      <ProtectedRoute key={ProtectedRouteKeys.SKILLS_INTERESTS}>
+                        <LazyLoadedChat />
+                      </ProtectedRoute>
+                    ),
                   },
-                  element: (
-                    <ProtectedRoute key={ProtectedRouteKeys.SKILLS_INTERESTS}>
-                      <LazyLoadedChat />
-                    </ProtectedRoute>
-                  ),
-                },
-                // The sector knowledge hub is one country's catalogue of accredited
-                // institutions, programmes and critical skills. A deployment that has not
-                // asked for it does not serve it, rather than serving somebody else's.
-                ...(isKnowledgeHubEnabled
-                  ? [
-                      {
-                        path: routerPaths.KNOWLEDGE_HUB,
-                        handle: {},
-                        element: (
-                          <ProtectedRoute key={ProtectedRouteKeys.KNOWLEDGE_HUB}>
-                            <LazyLoadedKnowledgeHubList />
-                          </ProtectedRoute>
-                        ),
-                      },
-                      {
-                        path: routerPaths.KNOWLEDGE_HUB_DOCUMENT,
-                        handle: {},
-                        element: (
-                          <ProtectedRoute key={ProtectedRouteKeys.KNOWLEDGE_HUB_DOCUMENT}>
-                            <LazyLoadedKnowledgeHubDocument />
-                          </ProtectedRoute>
-                        ),
-                      },
-                    ]
-                  : []),
-                {
-                  path: routerPaths.CAREER_EXPLORER,
-                  handle: {
-                    title: "careerExplorer.title",
-                    subtitle: "careerExplorer.subtitle",
-                    headerColor: "primary",
+                ]),
+                ...moduleRoutes(PlatformModule.KNOWLEDGE_HUB, [
+                  {
+                    path: routerPaths.KNOWLEDGE_HUB,
+                    handle: {},
+                    element: (
+                      <ProtectedRoute key={ProtectedRouteKeys.KNOWLEDGE_HUB}>
+                        <LazyLoadedKnowledgeHubList />
+                      </ProtectedRoute>
+                    ),
                   },
-                  element: (
-                    <ProtectedRoute key={ProtectedRouteKeys.CAREER_EXPLORER}>
-                      <LazyLoadedCareerExplorer />
-                    </ProtectedRoute>
-                  ),
-                },
-                {
-                  path: routerPaths.CAREER_READINESS,
-                  element: (
-                    <ProtectedRoute key={ProtectedRouteKeys.CAREER_READINESS}>
-                      <LazyLoadedCareerReadinessList />
-                    </ProtectedRoute>
-                  ),
-                },
-                {
-                  path: routerPaths.CAREER_READINESS_MODULE,
-                  handle: {
-                    headerColor: "accent",
+                  {
+                    path: routerPaths.KNOWLEDGE_HUB_DOCUMENT,
+                    handle: {},
+                    element: (
+                      <ProtectedRoute key={ProtectedRouteKeys.KNOWLEDGE_HUB_DOCUMENT}>
+                        <LazyLoadedKnowledgeHubDocument />
+                      </ProtectedRoute>
+                    ),
                   },
-                  element: (
-                    <ProtectedRoute key={ProtectedRouteKeys.CAREER_READINESS_MODULE}>
-                      <LazyLoadedCareerReadinessModule />
-                    </ProtectedRoute>
-                  ),
-                },
+                ]),
+                ...moduleRoutes(PlatformModule.CAREER_EXPLORER, [
+                  {
+                    path: routerPaths.CAREER_EXPLORER,
+                    handle: {
+                      title: "careerExplorer.title",
+                      subtitle: "careerExplorer.subtitle",
+                      headerColor: "primary",
+                    },
+                    element: (
+                      <ProtectedRoute key={ProtectedRouteKeys.CAREER_EXPLORER}>
+                        <LazyLoadedCareerExplorer />
+                      </ProtectedRoute>
+                    ),
+                  },
+                ]),
+                ...moduleRoutes(PlatformModule.JOB_READINESS, [
+                  {
+                    path: routerPaths.CAREER_READINESS,
+                    element: (
+                      <ProtectedRoute key={ProtectedRouteKeys.CAREER_READINESS}>
+                        <LazyLoadedCareerReadinessList />
+                      </ProtectedRoute>
+                    ),
+                  },
+                  {
+                    path: routerPaths.CAREER_READINESS_MODULE,
+                    handle: {
+                      headerColor: "accent",
+                    },
+                    element: (
+                      <ProtectedRoute key={ProtectedRouteKeys.CAREER_READINESS_MODULE}>
+                        <LazyLoadedCareerReadinessModule />
+                      </ProtectedRoute>
+                    ),
+                  },
+                ]),
                 {
                   path: routerPaths.PROFILE,
                   handle: {
@@ -390,15 +400,17 @@ const App = () => {
                     </ProtectedRoute>
                   ),
                 },
-                {
-                  path: routerPaths.JOB_MATCHING,
-                  handle: {},
-                  element: (
-                    <ProtectedRoute key={ProtectedRouteKeys.JOB_MATCHING}>
-                      <LazyLoadedJobMatching />
-                    </ProtectedRoute>
-                  ),
-                },
+                ...moduleRoutes(PlatformModule.JOB_MATCHING, [
+                  {
+                    path: routerPaths.JOB_MATCHING,
+                    handle: {},
+                    element: (
+                      <ProtectedRoute key={ProtectedRouteKeys.JOB_MATCHING}>
+                        <LazyLoadedJobMatching />
+                      </ProtectedRoute>
+                    ),
+                  },
+                ]),
               ],
             },
             // Unauthenticated routes (no Layout)
@@ -437,6 +449,10 @@ const App = () => {
                   path: routerPaths.AUTH_HANDLER,
                   element: <AuthHandler />,
                 },
+                {
+                  path: routerPaths.HANDOFF,
+                  element: <Handoff />,
+                },
               ],
             },
             {
@@ -471,9 +487,17 @@ const App = () => {
               path: routerPaths.TERMS_OF_USE,
               element: <LegalDocumentPage variant="terms" />,
             },
-            // Only where this deployment has a FAQ of its own. Without this the page served
-            // another programme's, in whichever of seven languages the reader had chosen.
-            ...(hasFaq ? [{ path: routerPaths.FAQ, element: <LazyLoadedFAQPage /> }] : []),
+            // Two conditions, not one: the deployment has to have asked for the FAQ module,
+            // and it has to have supplied a FAQ of its own. Without the second the page
+            // served another programme's, in whichever of seven languages the reader chose.
+            ...(hasFaq
+              ? moduleRoutes(PlatformModule.FAQ, [
+                  {
+                    path: routerPaths.FAQ,
+                    element: <LazyLoadedFAQPage />,
+                  },
+                ])
+              : []),
             {
               path: "*",
               element: <NotFound />,

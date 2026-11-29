@@ -173,14 +173,17 @@
       "typingChatMessage": {
         "typing": "Kulemba",
         "thinking": "Chonde dikirani, ndikuganiza",
-        "thinkingPreferenceElicitation": "Ndikuganiza za yankho lanu…"
+        "thinkingPreferenceElicitation": "Ndikuganiza za yankho lanu…",
+        "stillWorking": "Izi zingatenge kanthawi, ndikugwirabe ntchito",
+        "thanksForWaiting": "Zikomo chifukwa chodikira, ndikukonzekerabe yankho lanu"
       },
       "bwsTaskMessage": {
         "whichWouldYouPrefer": "Mukakonda chiyani?",
         "most": "Zambiri:",
         "least": "Zochepera:",
         "submit": "Tumizani",
-        "submitted": "Yatumizidwa"
+        "submitted": "Yatumizidwa",
+        "progress": "{{taskNumber}} mwa {{totalTasks}}"
       },
       "conversationConclusionFooter": {
         "youCanNow": "Tsopano mungathe",
@@ -280,6 +283,37 @@
           }
         }
       }
+    },
+    "handoffReturn": {
+      "message": "Mwamaliza! Bwererani ku {{site}} kuti mupitirize.",
+      "backTo": "Bwererani ku {{site}}"
+    },
+    "readAloud": {
+      "readAloudAriaLabel": "Werengani mokweza",
+      "stopReadingAriaLabel": "Lekani kuwerenga",
+      "loadingAriaLabel": "Tikukonza mawu, dinani kuti muleke",
+      "errors": {
+        "network": "Zikuoneka kuti mulibe intaneti. Onani kulumikizana kwanu ndipo yesaninso.",
+        "rateLimited": "Mauthenga ambiri awerengedwa mokweza mu nthawi yochepa. Chonde dikirani pang'ono ndipo yesaninso.",
+        "unavailable": "Uthengawu sunathe kuwerengedwa mokweza. Chonde yesaninso pambuyo pake.",
+        "autoplayBlocked": "Msakatuli wanu waletsa mawu. Dinaninso sipika kuti muwamvere.",
+        "unknown": "Pachitika vuto powerenga uthengawu mokweza."
+      }
+    },
+    "voiceInput": {
+      "startRecordingAriaLabel": "Nenani uthenga wanu",
+      "stopRecordingAriaLabel": "Lekani kujambula",
+      "recording": "Tikujambula",
+      "transcribing": "Tikulemba…",
+      "errors": {
+        "permissionDenied": "Maikolofoni yaletsedwa. Ilolezeni mu zokonda za msakatuli wanu kuti munene uthenga wanu.",
+        "noMicrophone": "Palibe maikolofoni yomwe yapezeka. Lumikizani imodzi, kapena lembani uthenga wanu.",
+        "noSpeech": "Sitinamve kanthu. Chonde yesaninso, pafupi pang'ono ndi maikolofoni.",
+        "rateLimited": "Mwajambula kwambiri mu nthawi yochepa. Chonde dikirani pang'ono ndipo yesaninso.",
+        "unavailable": "Zomwe mwajambula sizinathe kulembedwa. Chonde yesaninso, kapena lembani uthenga wanu.",
+        "network": "Zikuoneka kuti mulibe intaneti. Onani kulumikizana kwanu ndipo yesaninso.",
+        "unknown": "Pachitika vuto pojambula. Chonde yesaninso, kapena lembani uthenga wanu."
+      }
     }
   },
   "auth": {
@@ -378,6 +412,11 @@
           "linkInvalidOrExpired": "Ulalo uwu si wovomerezeka kapena watha. Chonde pemphani watsopano.",
           "unknownMode": "Sitinathe kuzindikira chochita chomwe ulalo uwu wapempha."
         }
+      },
+      "handoff": {
+        "signingIn": "Tikukulowetsani...",
+        "invalidLinkTitle": "Ulalo uwu sungagwiritsidwe ntchito",
+        "invalidLinkMessage": "Mwina watha kapena walowedwa m'malo ndi watsopano. Bwererani ku pulatifomu yomwe yakutumizani kuno ndipo mutsegulenso {{appName}}."
       }
     },
     "components": {
@@ -1280,7 +1319,8 @@
       "searchPlaceholder": "Sakani maina a ntchito kapena makampani...",
       "searchAriaLabel": "Sakani ntchito",
       "pageAriaLabel": "Peji {{page}}",
-      "pageRange": "{{start}}–{{end}} mwa {{total}} zinthu"
+      "pageRange": "{{start}}–{{end}} mwa {{total}} zinthu",
+      "clearAllFilters": "Chotsani zonse"
     },
     "columns": {
       "jobTitle": "Mutu wa Ntchito",

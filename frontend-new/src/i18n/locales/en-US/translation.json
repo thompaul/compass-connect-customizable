@@ -173,14 +173,17 @@
       "typingChatMessage": {
         "typing": "Typing",
         "thinking": "Please wait, I'm thinking",
-        "thinkingPreferenceElicitation": "Thinking about your response…"
+        "thinkingPreferenceElicitation": "Thinking about your response…",
+        "stillWorking": "This can take a moment, I'm still working on it",
+        "thanksForWaiting": "Thanks for your patience, I'm still preparing your answer"
       },
       "bwsTaskMessage": {
         "whichWouldYouPrefer": "Which would you prefer?",
         "most": "Most:",
         "least": "Least:",
         "submit": "Submit",
-        "submitted": "Submitted"
+        "submitted": "Submitted",
+        "progress": "{{taskNumber}} of {{totalTasks}}"
       },
       "conversationConclusionFooter": {
         "youCanNow": "You can now",
@@ -280,6 +283,37 @@
           }
         }
       }
+    },
+    "handoffReturn": {
+      "message": "All done! Head back to {{site}} to continue.",
+      "backTo": "Back to {{site}}"
+    },
+    "readAloud": {
+      "readAloudAriaLabel": "Read aloud",
+      "stopReadingAriaLabel": "Stop reading",
+      "loadingAriaLabel": "Preparing the audio, tap to cancel",
+      "errors": {
+        "network": "You seem to be offline. Check your connection and try again.",
+        "rateLimited": "Too many messages were read aloud in a short time. Please wait a moment and try again.",
+        "unavailable": "This message could not be read aloud. Please try again later.",
+        "autoplayBlocked": "Your browser blocked the audio. Tap the speaker again to play it.",
+        "unknown": "Something went wrong while reading this message aloud."
+      }
+    },
+    "voiceInput": {
+      "startRecordingAriaLabel": "Speak your message",
+      "stopRecordingAriaLabel": "Stop recording",
+      "recording": "Recording",
+      "transcribing": "Transcribing…",
+      "errors": {
+        "permissionDenied": "Microphone access is blocked. Allow it in your browser settings to speak your message.",
+        "noMicrophone": "No microphone was found. Connect one, or type your message.",
+        "noSpeech": "We could not hear anything. Please try again, a little closer to the microphone.",
+        "rateLimited": "Too many recordings in a short time. Please wait a moment and try again.",
+        "unavailable": "Your recording could not be transcribed. Please try again, or type your message.",
+        "network": "You seem to be offline. Check your connection and try again.",
+        "unknown": "Something went wrong with the recording. Please try again, or type your message."
+      }
     }
   },
   "auth": {
@@ -378,6 +412,11 @@
           "linkInvalidOrExpired": "This link is invalid or has expired. Please request a new one.",
           "unknownMode": "We couldn't recognise the action requested by this link."
         }
+      },
+      "handoff": {
+        "signingIn": "Signing you in...",
+        "invalidLinkTitle": "This link can't be used",
+        "invalidLinkMessage": "It may have expired or been replaced by a newer one. Go back to the platform that sent you here and open {{appName}} again."
       }
     },
     "components": {
@@ -1280,7 +1319,8 @@
       "searchPlaceholder": "Search job titles or companies...",
       "searchAriaLabel": "Search jobs",
       "pageAriaLabel": "Page {{page}}",
-      "pageRange": "{{start}}–{{end}} of {{total}} items"
+      "pageRange": "{{start}}–{{end}} of {{total}} items",
+      "clearAllFilters": "Clear all"
     },
     "columns": {
       "jobTitle": "Job Title",

@@ -21,6 +21,8 @@ export enum EnvVariables {
   GLOBAL_ENABLE_CV_UPLOAD = "GLOBAL_ENABLE_CV_UPLOAD",
   FRONTEND_ENABLE_NEW_SESSION = "FRONTEND_ENABLE_NEW_SESSION",
   FRONTEND_FEATURES = "FRONTEND_FEATURES",
+  FRONTEND_DISABLED_MODULES = "FRONTEND_DISABLED_MODULES",
+  FRONTEND_LOCALE_TEXT_OVERRIDES = "FRONTEND_LOCALE_TEXT_OVERRIDES",
   FRONTEND_DISABLE_SOCIAL_AUTH = "FRONTEND_DISABLE_SOCIAL_AUTH",
   FRONTEND_SUPPORTED_LOCALES = "FRONTEND_SUPPORTED_LOCALES",
   FRONTEND_DEFAULT_LOCALE = "FRONTEND_DEFAULT_LOCALE",
@@ -47,6 +49,7 @@ export enum EnvVariables {
   GLOBAL_ENABLE_KNOWLEDGE_HUB = "GLOBAL_ENABLE_KNOWLEDGE_HUB",
   FRONTEND_KNOWLEDGE_HUB_SECTORS = "FRONTEND_KNOWLEDGE_HUB_SECTORS",
   FRONTEND_CONTENT_DOCUMENTS = "FRONTEND_CONTENT_DOCUMENTS",
+  FRONTEND_SPEECH_CONFIG = "FRONTEND_SPEECH_CONFIG",
 }
 
 export const requiredEnvVariables = [
@@ -198,6 +201,156 @@ export const getMetricsConfig = () => {
 
 export const getFeatures = () => {
   return getEnv(EnvVariables.FRONTEND_FEATURES);
+};
+
+/**
+ * Returns the ids of the modules hidden in this deployment, configured via `FRONTEND_DISABLED_MODULES` as a JSON array.
+ *
+ * Returns an empty array (every module shown) when the variable is unset, is not a JSON array, or cannot be parsed
+ * (an `EnvError` is logged in the latter two cases). Entries that are not strings are dropped.
+ */
+export const getDisabledModules = (): string[] => {
+  const jsonString = getEnv(EnvVariables.FRONTEND_DISABLED_MODULES);
+  if (!jsonString) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(jsonString);
+    if (!Array.isArray(parsed)) {
+      console.error(new EnvError("FRONTEND_DISABLED_MODULES must be a JSON array"));
+      return [];
+    }
+    return parsed.filter((id): id is string => typeof id === "string");
+  } catch (e) {
+    console.error(new EnvError("Error parsing FRONTEND_DISABLED_MODULES JSON", e));
+    return [];
+  }
+};
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Returns the interface text overrides of this deployment, configured via `FRONTEND_LOCALE_TEXT_OVERRIDES` as a JSON object
+ * of locales, each mapping translation keys (dotted, as in the translation files) to their text.
+ *
+ * Returns an empty object (no overrides) when the variable is unset, is not a JSON object, or cannot be parsed
+ * (an `EnvError` is logged in the latter two cases). Locales whose value is not an object are dropped, with an `EnvError`.
+ * The keys and texts themselves are checked when they are applied (see `applyLocaleTextOverrides`).
+ */
+export const getLocaleTextOverrides = (): Record<string, Record<string, unknown>> => {
+  const jsonString = getEnv(EnvVariables.FRONTEND_LOCALE_TEXT_OVERRIDES);
+  if (!jsonString) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(jsonString);
+    if (!isPlainObject(parsed)) {
+      console.error(new EnvError("FRONTEND_LOCALE_TEXT_OVERRIDES must be a JSON object"));
+      return {};
+    }
+    return Object.fromEntries(
+      Object.entries(parsed).filter((entry): entry is [string, Record<string, unknown>] => {
+        if (isPlainObject(entry[1])) return true;
+        console.error(
+          new EnvError(`FRONTEND_LOCALE_TEXT_OVERRIDES: the overrides of '${entry[0]}' must be a JSON object`)
+        );
+        return false;
+      })
+    );
+  } catch (e) {
+    console.error(new EnvError("Error parsing FRONTEND_LOCALE_TEXT_OVERRIDES JSON", e));
+    return {};
+  }
+};
+
+/** Voice input as the deployment configures it. */
+export interface SpeechToTextEnvConfig {
+  /** Whether voice input is on for the deployment. */
+  enabled: boolean;
+  /** The locales voice input is offered in. Empty when it is off. */
+  locales: string[];
+  /** The longest recording, in seconds. The recording stops when it is reached. */
+  maxRecordingSeconds: number;
+}
+
+/** Read aloud as the deployment configures it. */
+export interface TextToSpeechEnvConfig {
+  /** Whether read aloud is on for the deployment. */
+  enabled: boolean;
+  /** The locales read aloud is offered in. Empty when it is off. */
+  locales: string[];
+  /** The longest text read in one request, in bytes of UTF-8. Longer messages are read in parts. */
+  maxTextBytes: number;
+}
+
+export interface SpeechEnvConfig {
+  speechToText: SpeechToTextEnvConfig;
+  textToSpeech: TextToSpeechEnvConfig;
+}
+
+export const DEFAULT_MAX_RECORDING_SECONDS = 60;
+export const DEFAULT_MAX_TEXT_BYTES = 4000;
+
+const SPEECH_DISABLED: SpeechEnvConfig = {
+  speechToText: { enabled: false, locales: [], maxRecordingSeconds: DEFAULT_MAX_RECORDING_SECONDS },
+  textToSpeech: { enabled: false, locales: [], maxTextBytes: DEFAULT_MAX_TEXT_BYTES },
+};
+
+/** The shortest text limit: the longest UTF-8 character, so a part of a split text always fits. */
+export const MIN_MAX_TEXT_BYTES = 4;
+
+const parseSpeechFeature = (value: unknown, limitKey: string, defaultLimit: number, minLimit = 1) => {
+  const feature = isPlainObject(value) ? value : {};
+  const limit = feature[limitKey];
+  const locales = Array.isArray(feature.locales)
+    ? feature.locales.filter((locale): locale is string => typeof locale === "string")
+    : [];
+  const enabled = feature.enabled === true && locales.length > 0;
+  return {
+    enabled,
+    locales: enabled ? locales : [],
+    limit: typeof limit === "number" && Number.isInteger(limit) && limit >= minLimit ? limit : defaultLimit,
+  };
+};
+
+/**
+ * Returns the voice input and read aloud settings configured via `FRONTEND_SPEECH_CONFIG` as a JSON object.
+ *
+ * Both features are off when the variable is unset, is not a JSON object, or cannot be parsed (an `EnvError` is
+ * logged in the latter two cases). A feature without any locale is off. Locales that are not strings are dropped, and a
+ * missing or invalid limit is replaced by its default.
+ */
+export const getSpeechConfig = (): SpeechEnvConfig => {
+  const jsonString = getEnv(EnvVariables.FRONTEND_SPEECH_CONFIG);
+  if (!jsonString) {
+    return SPEECH_DISABLED;
+  }
+  try {
+    const parsed = JSON.parse(jsonString);
+    if (!isPlainObject(parsed)) {
+      console.error(new EnvError("FRONTEND_SPEECH_CONFIG must be a JSON object"));
+      return SPEECH_DISABLED;
+    }
+    const speechToText = parseSpeechFeature(parsed.speechToText, "maxRecordingSeconds", DEFAULT_MAX_RECORDING_SECONDS);
+    const textToSpeech = parseSpeechFeature(
+      parsed.textToSpeech,
+      "maxTextBytes",
+      DEFAULT_MAX_TEXT_BYTES,
+      MIN_MAX_TEXT_BYTES
+    );
+    return {
+      speechToText: {
+        enabled: speechToText.enabled,
+        locales: speechToText.locales,
+        maxRecordingSeconds: speechToText.limit,
+      },
+      textToSpeech: { enabled: textToSpeech.enabled, locales: textToSpeech.locales, maxTextBytes: textToSpeech.limit },
+    };
+  } catch (e) {
+    console.error(new EnvError("Error parsing FRONTEND_SPEECH_CONFIG JSON", e));
+    return SPEECH_DISABLED;
+  }
 };
 
 export const getCvUploadEnabled = () => {

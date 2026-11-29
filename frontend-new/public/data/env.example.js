@@ -85,6 +85,15 @@ window.tabiyaConfig = {
   // CV Upload feature flag (optional, defaults to false if not set)
   GLOBAL_ENABLE_CV_UPLOAD: btoa("true"),
 
+  // Voice input and read aloud (optional, both off if not set). Generated from the speech section of the config by
+  // inject-config.py: the switches, the enabled locales and the limits the frontend applies.
+  FRONTEND_SPEECH_CONFIG: btoa(
+    JSON.stringify({
+      speechToText: { enabled: false, locales: [], maxRecordingSeconds: 60 },
+      textToSpeech: { enabled: false, locales: [], maxTextBytes: 7168 },
+    })
+  ),
+
   // Hides the program-skills section in 3 places: home dashboard sidebar, build your profile
   // chat sidebar, and (as "Education Skills") the profile page. Shown by default; "true" to hide.
   FRONTEND_HIDE_PROGRAM_SKILLS: btoa("false"),
@@ -94,6 +103,13 @@ window.tabiyaConfig = {
   // #       Optional Features settings
   // ################################################################
   FRONTEND_FEATURES: btoa("{}"),
+  // JSON array of the module ids to hide (their pages and the links to them), e.g. ["career_explorer", "job_matching"].
+  // Ids: skills_discovery, career_explorer, job_readiness, knowledge_hub, job_matching, faq
+  FRONTEND_DISABLED_MODULES: btoa(JSON.stringify([])),
+  // Interface text overrides per locale, keyed like the translation files, e.g. { "es-ES": { "home.hero.headline1": "Descubramos" } }.
+  // Values with non-ASCII characters (e.g. accents) need the btoa(unescape(encodeURIComponent(...))) wrapper, which
+  // config/inject-config.py adds when needed: plain btoa fails on them.
+  FRONTEND_LOCALE_TEXT_OVERRIDES: btoa(unescape(encodeURIComponent(JSON.stringify({})))),
 
   // ################################################################
   // #       Branding Settings

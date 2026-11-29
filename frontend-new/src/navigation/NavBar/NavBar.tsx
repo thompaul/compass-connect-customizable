@@ -10,7 +10,7 @@ import ContextMenu from "src/theme/ContextMenu/ContextMenu";
 import { MenuItemConfig } from "src/theme/ContextMenu/menuItemConfig.types";
 import { IsOnlineContext } from "src/app/isOnlineProvider/IsOnlineProvider";
 import AuthenticationServiceFactory from "src/auth/services/Authentication.service.factory";
-import { getAppIconUrl, getKnowledgeHubEnabled, getProductName } from "src/envService";
+import { getAppIconUrl, getProductName } from "src/envService";
 import { hasFaqDocument } from "src/faq/faqDocumentLoader";
 import { useSnackbar } from "src/theme/SnackbarProvider/SnackbarProvider";
 import { useTranslation } from "react-i18next";
@@ -43,6 +43,7 @@ import { useExperiencesDrawer } from "src/experiences/ExperiencesDrawerProvider"
 import { useUserProfileContext } from "src/profile/UserProfileContext";
 import { useRebuildProfile } from "src/chat/RebuildProfileContext";
 import { resolveLightLogoUrl } from "src/branding/brandAssets";
+import { isModuleEnabled, PlatformModule } from "src/home/modulesService";
 
 const uniqueId = "c3a8f1d2-7b4e-4c9a-a5d6-8e3f2b1c0d9e";
 
@@ -126,9 +127,12 @@ const NavBar: React.FC<NavBarProps> = ({ headerColor = "primary" }) => {
   const isOnDashboard = currentPath === "/" || currentPath === "";
   // Nothing links to a page this deployment does not serve. The route is gone too; a
   // navigation entry to a missing route is a 404 that looks like a broken deployment.
-  const isKnowledgeHubEnabled = getKnowledgeHubEnabled();
+  // isModuleEnabled already accounts for the knowledge hub's own switch, because
+  // getEnabledModules honours it.
   const hasFaq = hasFaqDocument();
   const isOnPathways = currentPath.startsWith(routerPaths.KNOWLEDGE_HUB);
+  const isKnowledgeHubEnabled = isModuleEnabled(PlatformModule.KNOWLEDGE_HUB);
+  const isFaqEnabled = isModuleEnabled(PlatformModule.FAQ);
   const isOnFaq = currentPath === routerPaths.FAQ;
 
   const handleReportBug = useCallback(() => {
@@ -310,7 +314,8 @@ const NavBar: React.FC<NavBarProps> = ({ headerColor = "primary" }) => {
             },
           ]
         : []),
-      ...(hasFaq
+      // Both: the deployment asked for the FAQ module, and supplied a FAQ of its own.
+      ...(hasFaq && isFaqEnabled
         ? [
             {
               id: MENU_ITEM_ID.FAQ,
@@ -386,7 +391,9 @@ const NavBar: React.FC<NavBarProps> = ({ headerColor = "primary" }) => {
     navigateToProfile,
     handleViewExperiences,
     navigateToPathways,
+    isKnowledgeHubEnabled,
     navigateToFaq,
+    isFaqEnabled,
     sentryEnabled,
     handleReportBug,
     isAnonymous,
@@ -538,7 +545,7 @@ const NavBar: React.FC<NavBarProps> = ({ headerColor = "primary" }) => {
                   {t("nav.pathways" as TranslationKey)}
                 </Box>
               )}
-              {hasFaq && (
+              {hasFaq && isFaqEnabled && (
                 <Box
                   component={NavLink}
                   to={routerPaths.FAQ}

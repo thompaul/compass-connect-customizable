@@ -17,7 +17,7 @@ base_templates_dir = os.path.join(libs_dir, "templates")
 # so that we can import the iac/lib module when we run pulumi from withing the iac/scripts directory.
 sys.path.insert(0, libs_dir)
 
-from _types import IaCModules
+from _iac_types import IaCModules
 from scripts.formatters import construct_artifacts_version, construct_secret_id
 from lib import get_stack_name_from, MAIN_SECRET_VERSION, ENV_VARS_SECRET_PREFIX, STACK_CONFIG_SECRET_PREFIX, Version
 from lib.deployment_env import assemble, declared_secret_names, parse_env, \
